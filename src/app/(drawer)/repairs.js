@@ -69,6 +69,21 @@ export default function Repairs() {
   };
 
   const list = repairs.data || [];
+
+  // Free-text device filter (e.g. "M10"): every ticket whose devices contain
+  // the text in serial, brand or model.
+  const repairMatchesDeviceText = useMemo(() => {
+    const devicesById = new Map(lookups.devices.map((d) => [d.id, d]));
+    return (r, text) => {
+      const needle = text.trim().toLowerCase();
+      if (r.device_summary?.toLowerCase().includes(needle)) return true;
+      return (r.device_ids || '')
+        .split(',')
+        .map((id) => devicesById.get(Number(id)))
+        .some((d) => d && [d.serial_number, d.brand, d.model, [d.brand, d.model].filter(Boolean).join(' ')].some((v) => v && String(v).toLowerCase().includes(needle)));
+    };
+  }, [lookups.devices]);
+
   const filtered = useMemo(
     () =>
       list.filter((r) => {
@@ -82,14 +97,17 @@ export default function Repairs() {
           (!filters.type || r.type === filters.type) &&
           (!filters.customer || r.customer_id === filters.customer) &&
           (!filters.dealer || r.dealer_id === filters.dealer) &&
-          (!filters.device || (r.device_ids || '').split(',').map(Number).includes(filters.device)) &&
+          (!filters.device ||
+            (typeof filters.device === 'string'
+              ? repairMatchesDeviceText(r, filters.device)
+              : (r.device_ids || '').split(',').map(Number).includes(filters.device))) &&
           (!filters.from || (created && created >= filters.from)) &&
           (!filters.to || (created && created <= filters.to)) &&
           (!filters.min || total >= parseFloat(filters.min)) &&
           (!filters.max || total <= parseFloat(filters.max))
         );
       }),
-    [list, q, statusTab, filters],
+    [list, q, statusTab, filters, repairMatchesDeviceText],
   );
 
   const activeFilters = Object.values(filters).filter(Boolean).length;
@@ -302,7 +320,7 @@ export default function Repairs() {
         />
         <Select label={t('repairs.fieldCustomer')} value={filters.customer} placeholder={t('repairs.filterByCustomer')} allowClear options={customerOptions} onChange={(v) => setFilters({ ...filters, customer: v })} />
         <Select label={t('repairs.fieldDealer')} value={filters.dealer} placeholder={t('repairs.filterByDealer')} allowClear options={dealerOptions} onChange={(v) => setFilters({ ...filters, dealer: v })} />
-        <Select label={t('repairs.fieldDevice')} value={filters.device} placeholder={t('repairs.filterByDevice')} allowClear options={deviceOptions} onChange={(v) => setFilters({ ...filters, device: v })} />
+        <Select label={t('repairs.fieldDevice')} value={filters.device} placeholder={t('repairs.filterByDevice')} allowClear allowCustom createLabel={`🔍 ${t('repairs.searchAllDevices')}`} options={deviceOptions} onChange={(v) => setFilters({ ...filters, device: v })} />
         <DateField label={t('repairs.createdFrom')} value={filters.from} onChange={(v) => setFilters({ ...filters, from: v })} allowClear />
         <DateField label={t('repairs.createdTo')} value={filters.to} onChange={(v) => setFilters({ ...filters, to: v })} allowClear />
         <Row style={{ alignItems: 'flex-start' }}>

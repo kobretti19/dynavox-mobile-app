@@ -365,6 +365,15 @@ export const Select = ({
               autoFocus={options.length > 8}
               autoCorrect={false}
               autoCapitalize='none'
+              returnKeyType={allowCustom && !onCreate ? 'search' : undefined}
+              onSubmitEditing={() => {
+                // Enter on a free-text picker applies the typed text itself
+                // instead of requiring a tap on the "＋ …" row.
+                if (allowCustom && !onCreate && q.trim()) {
+                  onChange(q.trim(), null);
+                  setOpen(false);
+                }
+              }}
             />
           </View>
         </View>
