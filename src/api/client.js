@@ -63,11 +63,23 @@ api.interceptors.request.use((config) => {
 // while the session itself is fine -- don't log out for those.
 const EXPECTED_401_PATHS = ['/auth/login', '/auth/change-password'];
 
+// Expiry (seconds) from a JWT's payload; 0 if it can't be read.
+const tokenExp = (token) => {
+  try {
+    const payload = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+    return JSON.parse(atob(payload + '==='.slice((payload.length + 3) % 4))).exp || 0;
+  } catch {
+    return 0;
+  }
+};
+
 api.interceptors.response.use(
   (response) => {
     // Sliding session: the backend reissues the token once it is a day old.
+    // Only take it if it expires later than the current one: a cached/replayed
+    // response can carry an old, already-expired refresh token.
     const refreshed = response.headers['x-refreshed-token'];
-    if (refreshed && currentToken) {
+    if (refreshed && currentToken && tokenExp(refreshed) > tokenExp(currentToken)) {
       currentToken = refreshed;
       secureSet(TOKEN_KEY, refreshed).catch(() => {});
     }
